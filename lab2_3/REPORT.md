@@ -92,7 +92,7 @@ parallel arrays that must be indexed in lockstep.
 | Lines changed, **raw** (no `-w`) | 57+ / 37− (94) | 18+ / 5− (23) |
 | Functions reached | 1 (`main`) | 1 (`main`) |
 | Prompts to working code | 6 | 2 |
-| Wall-clock time | ~2.5 h | ~1.5 h |
+| Wall-clock time | ~3.5 h | ~2.5 h |
 
 Commit 3 (the refactor) on its own: 80+ / 55− lines `-w`, 135+ / 110− raw.
 
