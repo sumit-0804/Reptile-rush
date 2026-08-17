@@ -10,16 +10,41 @@ struct ScorePopup {
     float lifetime;
 };
 
+enum Direction { Up, Down, Left, Right };
+
+// Everything that belongs to one snake. Adding a snake means adding one of these.
+struct Snake {
+    std::vector<sf::RectangleShape> body;
+    Direction dir;
+    int score;
+    sf::Keyboard::Key up, down, left, right;
+    sf::Color colour;
+    int rowOffset;
+};
+
+// The one description of what a new snake looks like.
+static void spawn(Snake& s, int gridSize, int blockSize) {
+    s.body.clear();
+    for (int i = 0; i < 3; i++) {
+        sf::RectangleShape seg(sf::Vector2f(blockSize, blockSize));
+        seg.setFillColor(s.colour);
+        seg.setPosition(blockSize * (gridSize / 2 - i), blockSize * (gridSize / 2 + s.rowOffset));
+        s.body.push_back(seg);
+    }
+    s.dir = Right;
+    s.score = 0;
+}
+
 int main() {
     srand((unsigned int)time(0));
 
     const int blockSize = 20;
     const int gridSize = 30; // 600x600 grid
-    int score = 0;
     int foodsEaten = 0;
     float speed = 0.15f; // faster initial speed
     bool isPaused = false;
     bool isGameOver = false;
+    int loser = -1;
 
     // ---------- Window ----------
     sf::RenderWindow window(sf::VideoMode(800, 800), "Snake Game");
@@ -29,14 +54,16 @@ int main() {
     sf::View view(sf::FloatRect(0, 0, 600, 600));
     window.setView(view);
 
-    // ---------- Snake ----------
-    std::vector<sf::RectangleShape> snake;
-    for (int i = 0; i < 3; i++) {
-        sf::RectangleShape seg(sf::Vector2f(blockSize, blockSize));
-        seg.setFillColor(sf::Color(0, 180 - i*40, 0));
-        seg.setPosition(blockSize * (gridSize / 2 - i), blockSize * (gridSize / 2));
-        snake.push_back(seg);
-    }
+    // ---------- Snakes ----------
+    // How many snakes there are is written here, and nowhere else in this file.
+    std::vector<Snake> players;
+    players.push_back({ {}, Right, 0,
+                        sf::Keyboard::Up, sf::Keyboard::Down, sf::Keyboard::Left, sf::Keyboard::Right,
+                        sf::Color(0, 180, 0), 0 });
+    players.push_back({ {}, Right, 0,
+                        sf::Keyboard::W, sf::Keyboard::S, sf::Keyboard::A, sf::Keyboard::D,
+                        sf::Color(180, 0, 0), 5 });
+    for (size_t p = 0; p < players.size(); p++) spawn(players[p], gridSize, blockSize);
 
     // ---------- Food ----------
     sf::CircleShape food(blockSize / 2.f);
@@ -78,10 +105,6 @@ int main() {
     playText.setFillColor(sf::Color::White);
     restartText.setFillColor(sf::Color::Black);
 
-    // ---------- Direction ----------
-    enum Direction { Up, Down, Left, Right };
-    Direction dir = Right;
-
     while (window.isOpen()) {
         sf::Event event;
         while (window.pollEvent(event)) {
@@ -100,13 +123,7 @@ int main() {
                 if (playButton.getGlobalBounds().contains(mPos)) isPaused = false;
                 if (restartButton.getGlobalBounds().contains(mPos)) {
                     // Reset everything
-                    snake.clear();
-                    for (int i = 0; i < 3; i++) {
-                        sf::RectangleShape seg(sf::Vector2f(blockSize, blockSize));
-                        seg.setFillColor(sf::Color(0, 180 - i*40, 0));
-                        seg.setPosition(blockSize * (gridSize / 2 - i), blockSize * (gridSize / 2));
-                        snake.push_back(seg);
-                    }
+                    for (size_t p = 0; p < players.size(); p++) spawn(players[p], gridSize, blockSize);
                     food.setPosition((rand() % gridSize) * blockSize, (rand() % gridSize) * blockSize);
                     bonusActive = false;
                     obstacles.clear();
@@ -116,12 +133,11 @@ int main() {
                         obs.setPosition((rand() % gridSize) * blockSize, (rand() % gridSize) * blockSize);
                         obstacles.push_back(obs);
                     }
-                    score = 0;
                     foodsEaten = 0;
                     speed = 0.15f; // reset initial speed
-                    dir = Right;
                     isPaused = false;
                     isGameOver = false;
+                    loser = -1;
                     popups.clear();
                 }
             }
@@ -137,10 +153,13 @@ int main() {
 
         // Direction input
         if (!isPaused && !isGameOver) {
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Up) && dir != Down) dir = Up;
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Down) && dir != Up) dir = Down;
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Left) && dir != Right) dir = Left;
-            if (sf::Keyboard::isKeyPressed(sf::Keyboard::Right) && dir != Left) dir = Right;
+            for (size_t p = 0; p < players.size(); p++) {
+                Snake& s = players[p];
+                if (sf::Keyboard::isKeyPressed(s.up) && s.dir != Down) s.dir = Up;
+                if (sf::Keyboard::isKeyPressed(s.down) && s.dir != Up) s.dir = Down;
+                if (sf::Keyboard::isKeyPressed(s.left) && s.dir != Right) s.dir = Left;
+                if (sf::Keyboard::isKeyPressed(s.right) && s.dir != Left) s.dir = Right;
+            }
         }
 
         // Movement timer
@@ -148,87 +167,98 @@ int main() {
         if (!isPaused && !isGameOver && moveTimer >= speed) {
             moveTimer = 0;
 
-            for (int i = snake.size()-1; i > 0; i--)
-                snake[i].setPosition(snake[i-1].getPosition());
+            for (size_t p = 0; p < players.size(); p++) {
+                Snake& s = players[p];
 
-            sf::Vector2f headPos = snake[0].getPosition();
-            switch(dir) {
-                case Up: headPos.y -= blockSize; break;
-                case Down: headPos.y += blockSize; break;
-                case Left: headPos.x -= blockSize; break;
-                case Right: headPos.x += blockSize; break;
-            }
-            snake[0].setPosition(headPos);
+                for (int i = s.body.size()-1; i > 0; i--)
+                    s.body[i].setPosition(s.body[i-1].getPosition());
 
-            // Collision with food
-            if (snake[0].getGlobalBounds().intersects(food.getGlobalBounds())) {
-                sf::RectangleShape newSeg(sf::Vector2f(blockSize, blockSize));
-                newSeg.setFillColor(sf::Color(0, 120, 0));
-                newSeg.setPosition(snake[snake.size()-1].getPosition());
-                snake.push_back(newSeg);
-                score += 10;
-                foodsEaten++;
+                sf::Vector2f headPos = s.body[0].getPosition();
+                switch(s.dir) {
+                    case Up: headPos.y -= blockSize; break;
+                    case Down: headPos.y += blockSize; break;
+                    case Left: headPos.x -= blockSize; break;
+                    case Right: headPos.x += blockSize; break;
+                }
+                s.body[0].setPosition(headPos);
 
-                // Score popup
-                ScorePopup popup;
-                popup.text.setFont(font);
-                popup.text.setCharacterSize(18);
-                popup.text.setFillColor(sf::Color::Yellow);
-                popup.text.setString("+10");
-                popup.position = headPos;
-                popup.lifetime = 1.0f;
-                popups.push_back(popup);
+                // Collision with food
+                if (s.body[0].getGlobalBounds().intersects(food.getGlobalBounds())) {
+                    sf::RectangleShape newSeg(sf::Vector2f(blockSize, blockSize));
+                    newSeg.setFillColor(s.colour);
+                    newSeg.setPosition(s.body[s.body.size()-1].getPosition());
+                    s.body.push_back(newSeg);
+                    s.score += 10;
+                    foodsEaten++;
 
-                // Bonus food every 5 foods eaten
-                if (foodsEaten % 5 == 0) {
-                    bonusActive = true;
-                    bonusClock.restart(); // start 5-second timer
-                    bonusFood.setPointCount(6); // hexagon
-                    bonusFood.setRadius(blockSize / 2.f);
-                    bonusFood.setFillColor(sf::Color::Magenta);
-                    bonusFood.setPosition((rand() % gridSize) * blockSize, (rand() % gridSize) * blockSize);
+                    // Score popup
+                    ScorePopup popup;
+                    popup.text.setFont(font);
+                    popup.text.setCharacterSize(18);
+                    popup.text.setFillColor(sf::Color::Yellow);
+                    popup.text.setString("+10");
+                    popup.position = headPos;
+                    popup.lifetime = 1.0f;
+                    popups.push_back(popup);
+
+                    // Bonus food every 5 foods eaten
+                    if (foodsEaten % 5 == 0) {
+                        bonusActive = true;
+                        bonusClock.restart(); // start 5-second timer
+                        bonusFood.setPointCount(6); // hexagon
+                        bonusFood.setRadius(blockSize / 2.f);
+                        bonusFood.setFillColor(sf::Color::Magenta);
+                        bonusFood.setPosition((rand() % gridSize) * blockSize, (rand() % gridSize) * blockSize);
+                    }
+
+                    // Spawn new regular food
+                    food.setPosition((rand() % gridSize) * blockSize, (rand() % gridSize) * blockSize);
+
+                    // Gradually increase speed
+                    if (speed > 0.05f) speed -= 0.005f;
                 }
 
-                // Spawn new regular food
-                food.setPosition((rand() % gridSize) * blockSize, (rand() % gridSize) * blockSize);
+                // Collision with bonus food
+                if (bonusActive && s.body[0].getGlobalBounds().intersects(bonusFood.getGlobalBounds())) {
+                    s.score += 50;
+                    bonusActive = false;
 
-                // Gradually increase speed
-                if (speed > 0.05f) speed -= 0.005f;
-            }
+                    ScorePopup popup;
+                    popup.text.setFont(font);
+                    popup.text.setCharacterSize(18);
+                    popup.text.setFillColor(sf::Color::Cyan);
+                    popup.text.setString("+50 Bonus Point");
+                    popup.position = headPos;
+                    popup.lifetime = 1.0f;
+                    popups.push_back(popup);
+                }
 
-            // Collision with bonus food
-            if (bonusActive && snake[0].getGlobalBounds().intersects(bonusFood.getGlobalBounds())) {
-                score += 50;
-                bonusActive = false;
+                // Collision with tail
+                for (size_t i = 1; i < s.body.size(); i++)
+                    if (s.body[0].getPosition() == s.body[i].getPosition())
+                        { isGameOver = true; loser = (int)p; }
 
-                ScorePopup popup;
-                popup.text.setFont(font);
-                popup.text.setCharacterSize(18);
-                popup.text.setFillColor(sf::Color::Cyan);
-                popup.text.setString("+50 Bonus Point");
-                popup.position = headPos;
-                popup.lifetime = 1.0f;
-                popups.push_back(popup);
+                // Collision with another snake
+                for (size_t q = 0; q < players.size(); q++)
+                    if (q != p)
+                        for (size_t i = 0; i < players[q].body.size(); i++)
+                            if (s.body[0].getPosition() == players[q].body[i].getPosition())
+                                { isGameOver = true; loser = (int)p; }
+
+                // Collision with walls
+                if (headPos.x < 0 || headPos.x >= gridSize*blockSize || headPos.y < 0 || headPos.y >= gridSize*blockSize)
+                    { isGameOver = true; loser = (int)p; }
+
+                // Collision with obstacles
+                for (size_t i = 0; i < obstacles.size(); i++)
+                    if (s.body[0].getGlobalBounds().intersects(obstacles[i].getGlobalBounds()))
+                        { isGameOver = true; loser = (int)p; }
             }
 
             // Bonus disappear after 5 seconds
             if (bonusActive && bonusClock.getElapsedTime().asSeconds() >= 5.0f) {
                 bonusActive = false;
             }
-
-            // Collision with tail
-            for (size_t i = 1; i < snake.size(); i++)
-                if (snake[0].getPosition() == snake[i].getPosition())
-                    isGameOver = true;
-
-            // Collision with walls
-            if (headPos.x < 0 || headPos.x >= gridSize*blockSize || headPos.y < 0 || headPos.y >= gridSize*blockSize)
-                isGameOver = true;
-
-            // Collision with obstacles
-            for (size_t i = 0; i < obstacles.size(); i++)
-                if (snake[0].getGlobalBounds().intersects(obstacles[i].getGlobalBounds()))
-                    isGameOver = true;
         }
 
         // ---------- Draw ----------
@@ -248,21 +278,26 @@ int main() {
         for (size_t i =0;i<obstacles.size();i++) window.draw(obstacles[i]);
 
         // Snake with gradient
-        for (size_t i=0;i<snake.size();i++){
-            int greenValue = 180 - (int)i*30;
-            if (greenValue<50) greenValue = 50;
-            snake[i].setFillColor(sf::Color(0, greenValue, 0));
-            window.draw(snake[i]);
+        for (size_t p = 0; p < players.size(); p++) {
+            Snake& s = players[p];
+            for (size_t i=0;i<s.body.size();i++){
+                int shade = 180 - (int)i*30;
+                if (shade<50) shade = 50;
+                s.body[i].setFillColor(sf::Color(s.colour.r * shade / 180, s.colour.g * shade / 180, s.colour.b * shade / 180));
+                window.draw(s.body[i]);
+            }
         }
 
         // Snake eyes
-        sf::Vector2f headPos = snake[0].getPosition();
-        sf::CircleShape eye1(3), eye2(3), pupil1(1), pupil2(1);
-        eye1.setFillColor(sf::Color::White); eye2.setFillColor(sf::Color::White);
-        pupil1.setFillColor(sf::Color::Black); pupil2.setFillColor(sf::Color::Black);
-        eye1.setPosition(headPos.x+4, headPos.y+4); eye2.setPosition(headPos.x+blockSize-8, headPos.y+4);
-        pupil1.setPosition(eye1.getPosition().x+1, eye1.getPosition().y+1); pupil2.setPosition(eye2.getPosition().x+1, eye2.getPosition().y+1);
-        window.draw(eye1); window.draw(eye2); window.draw(pupil1); window.draw(pupil2);
+        for (size_t p = 0; p < players.size(); p++) {
+            sf::Vector2f headPos = players[p].body[0].getPosition();
+            sf::CircleShape eye1(3), eye2(3), pupil1(1), pupil2(1);
+            eye1.setFillColor(sf::Color::White); eye2.setFillColor(sf::Color::White);
+            pupil1.setFillColor(sf::Color::Black); pupil2.setFillColor(sf::Color::Black);
+            eye1.setPosition(headPos.x+4, headPos.y+4); eye2.setPosition(headPos.x+blockSize-8, headPos.y+4);
+            pupil1.setPosition(eye1.getPosition().x+1, eye1.getPosition().y+1); pupil2.setPosition(eye2.getPosition().x+1, eye2.getPosition().y+1);
+            window.draw(eye1); window.draw(eye2); window.draw(pupil1); window.draw(pupil2);
+        }
 
         // Food
         window.draw(food);
@@ -275,7 +310,8 @@ int main() {
 
         // Score
         std::stringstream ss;
-        ss << "Score: " << score;
+        for (size_t p = 0; p < players.size(); p++)
+            ss << (p ? "   " : "") << "P" << (p+1) << ": " << players[p].score;
         scoreText.setString(ss.str());
         window.draw(scoreText);
 
@@ -297,7 +333,10 @@ int main() {
             sf::Text goText("", font, 40);
             goText.setFillColor(sf::Color::Red);
             std::stringstream ss2;
-            ss2 << "Game Over!\nScore: " << score;
+            ss2 << "Game Over!";
+            if (loser >= 0) ss2 << "\nPlayer " << (loser+1) << " lost";
+            for (size_t p = 0; p < players.size(); p++)
+                ss2 << "\nP" << (p+1) << ": " << players[p].score;
             goText.setString(ss2.str());
             goText.setPosition(600/4, 600/2 - 50);
             window.draw(goText);
@@ -308,4 +347,3 @@ int main() {
 
     return 0;
 }
-
