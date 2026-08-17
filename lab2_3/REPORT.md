@@ -147,11 +147,3 @@ need a golden-trace test: fix the seed, replay a recorded key sequence against b
 positions and score every tick. That is impossible today — `srand(time(0))` at
 `Snake_game_final_code.cpp:38` makes every run differ, so the first step toward testability is making
 the seed injectable.
-
----
-
-## If you did not finish
-
-Finished. All four commits are in order, the game builds and runs at both commit 3 and commit 4,
-and the checker passes. The one thing I could not do is prove commit 3 preserved behaviour; Q4
-says so plainly rather than implying the manual play-test was verification.
