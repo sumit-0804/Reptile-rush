@@ -44,6 +44,7 @@ int main() {
     float speed = 0.15f; // faster initial speed
     bool isPaused = false;
     bool isGameOver = false;
+    int loser = -1;
 
     // ---------- Window ----------
     sf::RenderWindow window(sf::VideoMode(800, 800), "Snake Game");
@@ -59,6 +60,9 @@ int main() {
     players.push_back({ {}, Right, 0,
                         sf::Keyboard::Up, sf::Keyboard::Down, sf::Keyboard::Left, sf::Keyboard::Right,
                         sf::Color(0, 180, 0), 0 });
+    players.push_back({ {}, Right, 0,
+                        sf::Keyboard::W, sf::Keyboard::S, sf::Keyboard::A, sf::Keyboard::D,
+                        sf::Color(180, 0, 0), 5 });
     for (size_t p = 0; p < players.size(); p++) spawn(players[p], gridSize, blockSize);
 
     // ---------- Food ----------
@@ -133,6 +137,7 @@ int main() {
                     speed = 0.15f; // reset initial speed
                     isPaused = false;
                     isGameOver = false;
+                    loser = -1;
                     popups.clear();
                 }
             }
@@ -231,16 +236,23 @@ int main() {
                 // Collision with tail
                 for (size_t i = 1; i < s.body.size(); i++)
                     if (s.body[0].getPosition() == s.body[i].getPosition())
-                        isGameOver = true;
+                        { isGameOver = true; loser = (int)p; }
+
+                // Collision with another snake
+                for (size_t q = 0; q < players.size(); q++)
+                    if (q != p)
+                        for (size_t i = 0; i < players[q].body.size(); i++)
+                            if (s.body[0].getPosition() == players[q].body[i].getPosition())
+                                { isGameOver = true; loser = (int)p; }
 
                 // Collision with walls
                 if (headPos.x < 0 || headPos.x >= gridSize*blockSize || headPos.y < 0 || headPos.y >= gridSize*blockSize)
-                    isGameOver = true;
+                    { isGameOver = true; loser = (int)p; }
 
                 // Collision with obstacles
                 for (size_t i = 0; i < obstacles.size(); i++)
                     if (s.body[0].getGlobalBounds().intersects(obstacles[i].getGlobalBounds()))
-                        isGameOver = true;
+                        { isGameOver = true; loser = (int)p; }
             }
 
             // Bonus disappear after 5 seconds
@@ -299,7 +311,7 @@ int main() {
         // Score
         std::stringstream ss;
         for (size_t p = 0; p < players.size(); p++)
-            ss << (p ? "   " : "") << "Score: " << players[p].score;
+            ss << (p ? "   " : "") << "P" << (p+1) << ": " << players[p].score;
         scoreText.setString(ss.str());
         window.draw(scoreText);
 
@@ -322,8 +334,9 @@ int main() {
             goText.setFillColor(sf::Color::Red);
             std::stringstream ss2;
             ss2 << "Game Over!";
+            if (loser >= 0) ss2 << "\nPlayer " << (loser+1) << " lost";
             for (size_t p = 0; p < players.size(); p++)
-                ss2 << "\nScore: " << players[p].score;
+                ss2 << "\nP" << (p+1) << ": " << players[p].score;
             goText.setString(ss2.str());
             goText.setPosition(600/4, 600/2 - 50);
             window.draw(goText);
